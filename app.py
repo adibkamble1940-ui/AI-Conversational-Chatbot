@@ -7,6 +7,7 @@ it. Relevant passages are selected with the keyword-overlap retrieval in
 The Groq API key is read from the ``GROQ_API_KEY`` environment variable.
 On a public demo without a server-side key, visitors can enter their own
 key in the sidebar; it is used only for that browser session.
+Default model: openai/gpt-oss-20b (override with GROQ_MODEL).
 """
 
 import os
@@ -21,7 +22,7 @@ load_dotenv()
 
 st.set_page_config(page_title="AI Conversational Chatbot", page_icon="💬")
 st.title("AI Conversational Chatbot")
-st.caption("Streamlit · LangChain-Groq · document Q&A with keyword retrieval")
+st.caption("Streamlit · LangChain-Groq (openai/gpt-oss-20b) · document Q&A with keyword retrieval")
 
 with st.sidebar:
     st.header("Settings")
@@ -50,7 +51,7 @@ def get_llm():
         )
         st.stop()
     return ChatGroq(
-        model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
+        model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
         api_key=api_key,
         temperature=0.3,
     )
@@ -61,7 +62,7 @@ chunks = []
 if uploaded is not None:
     try:
         text = extract_text(uploaded)
-    except Exception as exc:  # surface parser errors instead of crashing
+    except Exception as exc:
         st.error(f"Could not read that document: {exc}")
         text = ""
     chunks = chunk_text(text)
@@ -82,7 +83,6 @@ if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(prompt)
-
     context = "\n\n".join(retrieve(prompt, chunks)) if chunks else ""
     system = "You are a helpful assistant."
     if context:
@@ -91,7 +91,6 @@ if prompt:
             "if the context does not contain the answer, say so.\n\n"
             f"Context:\n{context}"
         )
-
     history = [{"role": "system", "content": system}] + st.session_state.messages
     with st.chat_message("assistant"):
         try:
