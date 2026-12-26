@@ -1,5 +1,6 @@
 # AI Conversational Chatbot
 
+
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat&logo=python&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=flat&logo=streamlit&logoColor=white)
 ![LangChain](https://img.shields.io/badge/LangChain-1C3C3C?style=flat)
@@ -82,3 +83,4 @@ On a public deployment you can either set `GROQ_API_KEY` as a server secret, or 
 ## Author
 
 Built by [Aditya Kamble](https://github.com/adityabkamble).
+**▶ Live demo:** https://adityabkamble-ai-chatbot.streamlit.app/ — bring your own Groq API key in the sidebar.
