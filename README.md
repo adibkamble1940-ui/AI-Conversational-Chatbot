@@ -84,3 +84,4 @@ On a public deployment you can either set `GROQ_API_KEY` as a server secret, or 
 
 Built by [Aditya Kamble](https://github.com/adityabkamble).
 **▶ Live demo:** https://adityabkamble-ai-chatbot.streamlit.app/ — bring your own Groq API key in the sidebar.
+> **Model update:** the default Groq model is now `openai/gpt-oss-20b` (the previous default was deprecated). Override it with `GROQ_MODEL` if needed.
