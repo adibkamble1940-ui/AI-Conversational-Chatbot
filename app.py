@@ -1,7 +1,12 @@
-"""AI Conversational Chatbot — Streamlit + LangChain + Groq.
+"""AI Conversational Chatbot — Streamlit + LangChain-Groq.
 
-Upload a PDF/TXT/DOCX document and ask questions about it, or chat freely.
-The Groq API key is read from the environment / .env and is never hard-coded.
+Chat generally, or upload a PDF/TXT/DOCX document and ask questions about
+it. Relevant passages are selected with the keyword-overlap retrieval in
+``retrieval.py`` and supplied to the model as context.
+
+The Groq API key is read from the ``GROQ_API_KEY`` environment variable.
+On a public demo without a server-side key, visitors can enter their own
+key in the sidebar; it is used only for that browser session.
 """
 
 import os
@@ -14,33 +19,59 @@ from retrieval import chunk_text, retrieve
 
 load_dotenv()
 
-st.set_page_config(page_title="AI Conversational Chatbot", page_icon="🤖")
+st.set_page_config(page_title="AI Conversational Chatbot", page_icon="💬")
 st.title("AI Conversational Chatbot")
-st.caption("Streamlit · LangChain · Groq — chat, or ask questions about a document")
+st.caption("Streamlit · LangChain-Groq · document Q&A with keyword retrieval")
+
+with st.sidebar:
+    st.header("Settings")
+    user_api_key = st.text_input(
+        "Your Groq API key (optional)",
+        type="password",
+        help="Leave blank if the server already has GROQ_API_KEY set. "
+        "A key entered here is kept in this session only and is not stored "
+        "by this app.",
+    )
+    if st.button("Clear chat"):
+        st.session_state.messages = []
+        st.rerun()
+    st.caption("Upload a PDF, TXT or DOCX file to ground answers in it, "
+               "or just chat without a document.")
 
 
 def get_llm():
     from langchain_groq import ChatGroq
 
-    api_key = os.getenv("GROQ_API_KEY")
+    api_key = user_api_key.strip() or os.getenv("GROQ_API_KEY")
     if not api_key:
-        st.error("Set GROQ_API_KEY in your .env file (see .env.example).")
+        st.error(
+            "No Groq API key available. Set GROQ_API_KEY in your .env "
+            "file (see .env.example), or enter your own key in the sidebar."
+        )
         st.stop()
-    return ChatGroq(model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
-                    api_key=api_key, streaming=True)
+    return ChatGroq(
+        model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
+        api_key=api_key,
+        temperature=0.3,
+    )
 
+
+uploaded = st.file_uploader("Upload a document (PDF, TXT, DOCX)", type=["pdf", "txt", "docx"])
+chunks = []
+if uploaded is not None:
+    try:
+        text = extract_text(uploaded)
+    except Exception as exc:  # surface parser errors instead of crashing
+        st.error(f"Could not read that document: {exc}")
+        text = ""
+    chunks = chunk_text(text)
+    if chunks:
+        st.success(f"Indexed '{uploaded.name}' into {len(chunks)} chunk(s). Ask away!")
+    elif text is not None:
+        st.warning("No readable text was found in that document.")
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
-if "chunks" not in st.session_state:
-    st.session_state.chunks = []
-
-uploaded = st.file_uploader("Upload a document (PDF, TXT or DOCX)",
-                            type=["pdf", "txt", "docx"])
-if uploaded is not None:
-    text = extract_text(uploaded)
-    st.session_state.chunks = chunk_text(text)
-    st.success(f"Loaded {uploaded.name}: {len(st.session_state.chunks)} chunks")
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
@@ -52,22 +83,20 @@ if prompt:
     with st.chat_message("user"):
         st.markdown(prompt)
 
-    context = ""
-    if st.session_state.chunks:
-        context = "\n\n".join(retrieve(prompt, st.session_state.chunks))
-
-    system = (
-        "You are a helpful assistant. "
-        + ("Answer using this document context when relevant:\n" + context
-           if context else "Answer clearly and concisely.")
-    )
-    history = [{"role": "system", "content": system}] + st.session_state.messages
-
-    llm = get_llm()
-    with st.chat_message("assistant"):
-        reply = st.write_stream(
-            chunk.content for chunk in llm.stream(
-                [(m["role"], m["content"]) for m in history]
-            )
+    context = "\n\n".join(retrieve(prompt, chunks)) if chunks else ""
+    system = "You are a helpful assistant."
+    if context:
+        system += (
+            " Answer using the document context below when it is relevant; "
+            "if the context does not contain the answer, say so.\n\n"
+            f"Context:\n{context}"
         )
+
+    history = [{"role": "system", "content": system}] + st.session_state.messages
+    with st.chat_message("assistant"):
+        try:
+            reply = get_llm().invoke(history).content
+        except Exception as exc:
+            reply = f"Sorry — the model request failed: {exc}"
+        st.markdown(reply)
     st.session_state.messages.append({"role": "assistant", "content": reply})
